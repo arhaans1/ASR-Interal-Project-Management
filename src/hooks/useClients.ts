@@ -9,6 +9,7 @@ import { Client, ClientStatus, Category, FunnelType, Task } from '@/types/databa
 export interface ClientExtras {
   funnel_type?: FunnelType | null;
   operator_id?: string | null;
+  second_operator_id?: string | null;
   drive_folder_url?: string | null;
   assets_folder_url?: string | null;
   onboarding_video_url?: string | null;
@@ -226,8 +227,8 @@ export function useClients() {
           important_links: client.important_links,
           notes: client.notes,
           // The Drive folder, video and worksheet belong to the original client, so only the
-          // funnel type and operator carry over.
-          ...definedExtras({ funnel_type: client.funnel_type, operator_id: client.operator_id }),
+          // funnel type and operators carry over.
+          ...definedExtras({ funnel_type: client.funnel_type, operator_id: client.operator_id, second_operator_id: client.second_operator_id }),
         })
         .select()
         .single();

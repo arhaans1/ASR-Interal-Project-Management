@@ -51,7 +51,7 @@ One column in project order. The phase in hand is open at the top, later phases 
 
 ## Client onboarding and funnel types
 
-- A client card has a **funnel type** (VSL, Webinar or CAM), an **operator**, and three links shown in the portal: Drive folder, Start Here video and On-Boarding Worksheet.
+- A client card has a **funnel type** (VSL, Webinar or CAM), an **operator** (and, optionally, a **second operator** who works on it with them: it shows on both operators' "My clients" dashboards), and three links shown in the portal: Drive folder, Start Here video and On-Boarding Worksheet.
 - Picking a funnel type pre-lists tasks on the card. CAM lists the full set from the On-Boarding Worksheet's "Total Deliverables". VSL and Webinar list the client onboarding steps plus their own deliverables. Templates live in `src/lib/funnelTemplates.ts`.
 - Every task is done by the **team** or by the **client**. Use the person-with-tick icon on a task to switch it. Client tasks marked "Onboarding" must all be ticked before the client's dashboard opens.
 - The client ticks their tasks in the portal. It is the same task row the team sees, so the tick shows on the team board and in the operator workspace within about 15 seconds.
@@ -112,7 +112,8 @@ Launched clients get an **Ad Performance** tab next to **Tasks** on their card, 
 - Set `MCP_API_KEY` (16+ characters) in the server environment. Without it the endpoint is off.
 - Connect with `https://<your-domain>/api/mcp` and the header `Authorization: Bearer <MCP_API_KEY>`, or, for assistants that only take a URL, `https://<your-domain>/api/mcp/<MCP_API_KEY>`. Anyone with that URL can update tasks, so treat it like a password.
 - Tools: `list_projects`, `get_project`, `update_task`, `list_operators`, `create_client`, `update_project_operator`.
-- `create_client` works like the New client form: name, business, portal username and password (8+ characters, username must be unused), operator, funnel type (CAM by default) and the Drive folder, assets folder, Start Here video and worksheet links. The funnel's task list is added automatically and the client can sign in at once.
+- `update_project_operator` changes who runs a project: `operator` sets the main operator, `second_operator` adds, changes or removes (`"none"`) the second one.
+- `create_client` works like the New client form: name, business, portal username and password (8+ characters, username must be unused), operator (plus an optional `second_operator`), funnel type (CAM by default) and the Drive folder, assets folder, Start Here video and worksheet links. The funnel's task list is added automatically and the client can sign in at once.
 - Example: "the course outline for Quantseekho has been submitted" → the assistant ticks the outline task and the stage becomes Pending client approval. "The client approved it" → it ticks the approval task, the stage returns to In progress and the remaining due dates are set.
 
 ### Database migrations

@@ -11,12 +11,20 @@ export async function GET() {
             return NextResponse.json({ error: 'Not allowed' }, { status: 403 });
         }
 
-        const { data: rows, error } = await supabase
-            .from('clients')
-            .select('*')
-            .in('status', ['Active', 'Launched'])
-            .eq('operator_id', session.userId)
-            .order('created_at', { ascending: false });
+        // Projects where this operator is the main or the second operator
+        const run = (shared: boolean) => {
+            const query = supabase.from('clients').select('*').in('status', ['Active', 'Launched']);
+            return (shared
+                ? query.or(`operator_id.eq.${session.userId},second_operator_id.eq.${session.userId}`)
+                : query.eq('operator_id', session.userId)
+            ).order('created_at', { ascending: false });
+        };
+
+        let { data: rows, error } = await run(true);
+        // The second-operator column may not exist yet (database step not run): fall back to the main operator only.
+        if (error && (error.code === '42703' || /second_operator_id/.test(error.message || ''))) {
+            ({ data: rows, error } = await run(false));
+        }
 
         if (error) throw error;
 

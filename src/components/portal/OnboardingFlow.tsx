@@ -3,8 +3,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight, ArrowUpRight, PlayCircle, Check, ChevronDown, FolderOpen, Loader2, Lock, PartyPopper } from 'lucide-react';
 import { PortalClient, Task } from '@/types/database';
-import OperatorAvatar from '@/components/OperatorAvatar';
-import { capitalizeName } from '@/lib/names';
+import ProjectManagerCard from './ProjectManagerCard';
 import { funnelLongName, guideFor } from '@/lib/funnelTemplates';
 import { formatDate, ProjectSummary } from '@/lib/progress';
 import ProgressRing from './ProgressRing';
@@ -13,7 +12,7 @@ import StepDetail from './StepDetail';
 interface OnboardingFlowProps {
     client: PortalClient;
     summary: ProjectSummary;
-    operatorName: string | null;
+    operatorNames: string[];
     pendingTaskId: string | null;
     onToggle: (task: Task, completed: boolean) => void;
     onOpenDashboard: () => void;
@@ -25,7 +24,7 @@ interface OnboardingFlowProps {
 export default function OnboardingFlow({
     client,
     summary,
-    operatorName,
+    operatorNames,
     pendingTaskId,
     onToggle,
     onOpenDashboard,
@@ -268,15 +267,7 @@ export default function OnboardingFlow({
                         </ol>
                     </div>
 
-                    {operatorName && (
-                        <div className="flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
-                            <OperatorAvatar name={operatorName} className="h-14 w-14" />
-                            <span className="min-w-0">
-                                <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-400">Your project manager</span>
-                                <span className="block truncate text-base font-semibold text-slate-900">{capitalizeName(operatorName)}</span>
-                            </span>
-                        </div>
-                    )}
+                    <ProjectManagerCard names={operatorNames} />
 
                     <p className="px-1 text-sm leading-relaxed text-slate-500">
                         Our team is available Monday to Friday, 10 AM to 6 PM, excluding public holidays.

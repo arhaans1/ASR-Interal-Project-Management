@@ -1,6 +1,7 @@
 'use client';
 
 import { capitalizeName } from '@/lib/names';
+import { operatorIdsOf } from '@/lib/operators';
 import { useState, useEffect, useMemo } from 'react';
 import { Client } from '@/types/database';
 import { funnelLabel } from '@/lib/funnelTemplates';
@@ -84,21 +85,24 @@ export default function ClientDetail({
 
   const [unreadCount, setUnreadCount] = useState(0);
   const [linkCopied, setLinkCopied] = useState(false);
-  const [operatorName, setOperatorName] = useState<string | null>(null);
+  const [operatorNames, setOperatorNames] = useState<string[]>([]);
 
-  // Name of the operator running this project
+  // Names of the operator(s) running this project
   useEffect(() => {
-    setOperatorName(null);
-    if (!client.operator_id) return;
+    setOperatorNames([]);
+    const ids = operatorIdsOf(client);
+    if (ids.length === 0) return;
     let cancelled = false;
     fetch('/api/users')
       .then((res) => (res.ok ? res.json() : []))
       .then((users: any[]) => {
-        if (!cancelled) setOperatorName(users.find((u) => u.id === client.operator_id)?.username ?? null);
+        if (!cancelled) {
+          setOperatorNames(ids.map((id) => users.find((u) => u.id === id)?.username).filter((n): n is string => Boolean(n)));
+        }
       })
       .catch(() => { });
     return () => { cancelled = true; };
-  }, [client.operator_id]);
+  }, [client.operator_id, client.second_operator_id]);
 
   // What the client still owes us, straight from the board
   const summary = useMemo(() => summarizeProject(categories), [categories]);
@@ -209,7 +213,10 @@ export default function ClientDetail({
               {client.operator_id && (
                 <div className="flex items-center gap-1.5">
                   <UserCog className="w-4 h-4" />
-                  <span>Operator: {operatorName ? capitalizeName(operatorName) : '…'}</span>
+                  <span>
+                    {client.second_operator_id ? 'Operators' : 'Operator'}:{' '}
+                    {operatorNames.length > 0 ? operatorNames.map(capitalizeName).join(' & ') : '…'}
+                  </span>
                 </div>
               )}
               {client.drive_folder_url && (

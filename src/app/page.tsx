@@ -113,8 +113,12 @@ export default function Home() {
     } else if (modalMode === 'edit' && selectedClient) {
       // Only touch the new columns when this card uses them, so editing an older
       // card never depends on them.
+      // The second operator is sent only when one is set or being cleared, so cards that never
+      // use it do not depend on its column.
+      const { second_operator_id: secondOperatorId, ...otherExtras } = extras;
+      const touchSecondOperator = Boolean(secondOperatorId) || Boolean(selectedClient.second_operator_id);
       const usesExtras =
-        Object.values(extras).some(Boolean) ||
+        Object.values(otherExtras).some(Boolean) ||
         Boolean(
           selectedClient.funnel_type ||
           selectedClient.operator_id ||
@@ -130,7 +134,8 @@ export default function Home() {
         status,
         username,
         password,
-        ...(usesExtras ? extras : {}),
+        ...(usesExtras ? otherExtras : {}),
+        ...(touchSecondOperator ? { second_operator_id: secondOperatorId ?? null } : {}),
         ...(usesMetaAds ? metaAds : {}),
       });
 

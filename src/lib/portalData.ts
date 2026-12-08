@@ -13,6 +13,7 @@ export function toPortalClient(row: any): PortalClient {
         status: row.status,
         funnel_type: row.funnel_type ?? null,
         operator_id: row.operator_id ?? null,
+        second_operator_id: row.second_operator_id ?? null,
         drive_folder_url: row.drive_folder_url ?? null,
         assets_folder_url: row.assets_folder_url ?? null,
         onboarding_video_url: row.onboarding_video_url ?? null,
