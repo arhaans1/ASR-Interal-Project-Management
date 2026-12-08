@@ -20,7 +20,7 @@ type View = 'onboarding' | 'dashboard' | 'results' | 'updates' | 'support';
 
 interface PortalData {
     client: PortalClient;
-    operatorName: string | null;
+    operatorNames: string[];
     categories: PortalCategory[];
     viewer: { role: 'admin' | 'operator' | 'client'; username: string };
 }
@@ -216,7 +216,9 @@ export default function ClientPortalPage() {
         );
     }
 
-    const { client, operatorName } = data;
+    // Older responses carried one name; accept both shapes
+    const operatorNames: string[] = data.operatorNames ?? ((data as any).operatorName ? [(data as any).operatorName] : []);
+    const { client } = data;
 
     const tabs: Tab[] = [
         { id: 'onboarding', label: 'Onboarding', icon: ClipboardCheck, hidden: !summary.hasOnboarding },
@@ -310,7 +312,7 @@ export default function ClientPortalPage() {
                     <OnboardingFlow
                         client={client}
                         summary={summary}
-                        operatorName={operatorName}
+                        operatorNames={operatorNames}
                         pendingTaskId={pendingTaskId}
                         onToggle={handleToggle}
                         onOpenDashboard={() => changeView('dashboard')}
@@ -323,7 +325,7 @@ export default function ClientPortalPage() {
                     <ProjectDashboard
                         client={client}
                         summary={summary}
-                        operatorName={operatorName}
+                        operatorNames={operatorNames}
                         pendingTaskId={pendingTaskId}
                         onToggle={handleToggle}
                     />
@@ -350,8 +352,8 @@ export default function ClientPortalPage() {
                         </div>
                         <h1 className="mt-6 text-3xl font-bold tracking-tight text-slate-900">Need a hand?</h1>
                         <p className="mx-auto mt-3 max-w-md text-base leading-relaxed text-slate-500">
-                            {operatorName
-                                ? `${capitalizeName(operatorName)} is your project manager and your first point of contact. For anything else, email our support team.`
+                            {operatorNames.length > 0
+                                ? `${operatorNames.map(capitalizeName).join(' and ')} ${operatorNames.length > 1 ? 'are your project managers and your first points of contact' : 'is your project manager and your first point of contact'}. For anything else, email our support team.`
                                 : 'For any question, issue or feedback, email our support team.'}
                         </p>
                         <a

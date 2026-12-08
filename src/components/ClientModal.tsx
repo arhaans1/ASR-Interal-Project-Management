@@ -15,6 +15,7 @@ export interface ClientFormValues {
   password: string;
   funnel_type: FunnelType | null;
   operator_id: string | null;
+  second_operator_id: string | null;
   drive_folder_url: string | null;
   assets_folder_url: string | null;
   onboarding_video_url: string | null;
@@ -58,6 +59,7 @@ export default function ClientModal({
   const [status, setStatus] = useState<ClientStatus>('Active');
   const [funnelType, setFunnelType] = useState<FunnelType | null>(null);
   const [operatorId, setOperatorId] = useState('');
+  const [secondOperatorId, setSecondOperatorId] = useState('');
   const [driveUrl, setDriveUrl] = useState('');
   const [assetsUrl, setAssetsUrl] = useState('');
   const [videoUrl, setVideoUrl] = useState('');
@@ -84,6 +86,7 @@ export default function ClientModal({
       setStatus(client.status);
       setFunnelType(client.funnel_type || null);
       setOperatorId(client.operator_id || '');
+      setSecondOperatorId(client.second_operator_id || '');
       setDriveUrl(client.drive_folder_url || '');
       setAssetsUrl(client.assets_folder_url || '');
       setVideoUrl(client.onboarding_video_url || '');
@@ -103,6 +106,7 @@ export default function ClientModal({
       setStatus('Active');
       setFunnelType(null);
       setOperatorId('');
+      setSecondOperatorId('');
       setDriveUrl('');
       setAssetsUrl('');
       setVideoUrl('');
@@ -176,6 +180,8 @@ export default function ClientModal({
         password: password.trim(),
         funnel_type: isProject ? funnelType : null,
         operator_id: isProject && operatorId ? operatorId : null,
+        // A second operator needs a main one, and cannot be the same person
+        second_operator_id: isProject && operatorId && secondOperatorId && secondOperatorId !== operatorId ? secondOperatorId : null,
         drive_folder_url: driveUrl.trim() || null,
         assets_folder_url: assetsUrl.trim() || null,
         onboarding_video_url: videoUrl.trim() || null,
@@ -337,7 +343,10 @@ export default function ClientModal({
                     <select
                       id="client-operator"
                       value={operatorId}
-                      onChange={(e) => setOperatorId(e.target.value)}
+                      onChange={(e) => {
+                        setOperatorId(e.target.value);
+                        if (e.target.value === secondOperatorId) setSecondOperatorId('');
+                      }}
                       className={`${inputClass} appearance-none cursor-pointer pr-10`}
                     >
                       <option value="">Choose operator…</option>
@@ -354,6 +363,34 @@ export default function ClientModal({
                       No operators yet. Create one in Team Settings › Manage Team.
                     </p>
                   )}
+                </div>
+
+                <div className="mt-4">
+                  <label htmlFor="client-second-operator" className={labelClass}>
+                    Second operator <span className="font-medium text-slate-400">(optional)</span>
+                  </label>
+                  <div className="relative">
+                    <select
+                      id="client-second-operator"
+                      value={secondOperatorId}
+                      onChange={(e) => setSecondOperatorId(e.target.value)}
+                      disabled={!operatorId}
+                      className={`${inputClass} appearance-none cursor-pointer pr-10 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400`}
+                    >
+                      <option value="">{operatorId ? 'No second operator' : 'Choose the first operator first'}</option>
+                      {operators
+                        .filter((op) => op.id !== operatorId)
+                        .map((op) => (
+                          <option key={op.id} value={op.id}>
+                            {op.username}
+                          </option>
+                        ))}
+                    </select>
+                    <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  </div>
+                  <p className="text-xs text-slate-500 mt-1.5">
+                    The project shows on both operators&rsquo; &ldquo;My clients&rdquo; dashboards.
+                  </p>
                 </div>
               </section>
             )}

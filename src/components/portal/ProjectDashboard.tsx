@@ -3,8 +3,7 @@
 import { Fragment, useMemo, useState } from 'react';
 import { ArrowUpRight, CalendarClock, Check, ChevronDown, CircleDashed, Clock3, FolderOpen, Link as LinkIcon } from 'lucide-react';
 import { PortalClient, Task } from '@/types/database';
-import OperatorAvatar from '@/components/OperatorAvatar';
-import { capitalizeName } from '@/lib/names';
+import ProjectManagerCard from './ProjectManagerCard';
 import { funnelLongName } from '@/lib/funnelTemplates';
 import { formatDate, isClientTask, Phase, ProjectSummary } from '@/lib/progress';
 import RichTextDisplay from '@/components/RichTextDisplay';
@@ -16,7 +15,7 @@ import { buildJourney } from '@/lib/journey';
 interface ProjectDashboardProps {
     client: PortalClient;
     summary: ProjectSummary;
-    operatorName: string | null;
+    operatorNames: string[];
     pendingTaskId: string | null;
     onToggle: (task: Task, completed: boolean) => void;
 }
@@ -28,7 +27,7 @@ const phaseLabel: Record<Phase['status'], string> = {
     upcoming: 'Upcoming',
 };
 
-export default function ProjectDashboard({ client, summary, operatorName, pendingTaskId, onToggle }: ProjectDashboardProps) {
+export default function ProjectDashboard({ client, summary, operatorNames, pendingTaskId, onToggle }: ProjectDashboardProps) {
     const awaitingPhase = summary.phases.find((p) => p.status === 'awaiting');
     const activePhase = awaitingPhase ?? summary.phases.find((p) => p.status === 'active');
     const [openPhases, setOpenPhases] = useState<Record<string, boolean>>({});
@@ -260,15 +259,7 @@ export default function ProjectDashboard({ client, summary, operatorName, pendin
 
                 {/* Side */}
                 <aside className="min-w-0 space-y-4 lg:sticky lg:top-24 lg:self-start">
-                    {operatorName && (
-                        <div className="flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
-                            <OperatorAvatar name={operatorName} className="h-14 w-14" />
-                            <span className="min-w-0">
-                                <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-400">Your project manager</span>
-                                <span className="block truncate text-base font-semibold text-slate-900">{capitalizeName(operatorName)}</span>
-                            </span>
-                        </div>
-                    )}
+                    <ProjectManagerCard names={operatorNames} />
 
                     {client.drive_folder_url && (
                         <a

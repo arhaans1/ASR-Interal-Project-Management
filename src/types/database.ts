@@ -21,6 +21,7 @@ export interface Client {
   password?: string;
   funnel_type?: FunnelType | null;
   operator_id?: string | null;
+  second_operator_id?: string | null; // optional second operator on the same project
   drive_folder_url?: string | null;
   assets_folder_url?: string | null;
   onboarding_video_url?: string | null;
@@ -79,6 +80,7 @@ export interface PortalClient {
   status: ClientStatus;
   funnel_type: FunnelType | null;
   operator_id: string | null;
+  second_operator_id: string | null;
   drive_folder_url: string | null;
   assets_folder_url: string | null;
   onboarding_video_url: string | null;

@@ -5,6 +5,7 @@ import { FUNNEL_TEMPLATES, funnelLabel } from '@/lib/funnelTemplates';
 import { applyFunnelTemplate } from '@/lib/funnelSetup';
 import { hashPassword } from '@/lib/passwords';
 import { isUsernameTaken } from '@/lib/usernames';
+import { operatorIdsOf, joinNames } from '@/lib/operators';
 import { FunnelType, PortalCategory, PortalClient, Task } from '@/types/database';
 
 // The MCP server: lets an AI assistant (Claude, ChatGPT, Grok, ...) read project status,
@@ -89,21 +90,24 @@ const TOOLS = [
     {
         name: 'list_operators',
         description:
-            'List the team members who can run a client project (operators). Use it to find the exact operator name before calling create_client.',
+            'List the team members who can run a client project (operators). Use it to find the exact operator names before calling create_client or update_project_operator.',
         inputSchema: { type: 'object', properties: {} },
     },
     {
         name: 'update_project_operator',
         description:
-            'Change which operator runs an existing client project (reassign it from one operator to another). The project moves to the new operator\'s workspace straight away. ' +
-            'Call list_operators for the exact operator names. Returns the previous and the new operator.',
+            'Change who runs an existing client project. A project has a main operator and, optionally, a second operator who works on it with them: it shows on both of their "My clients" dashboards. ' +
+            'Use `operator` to set the main operator (moves the project from one operator to another) and/or `second_operator` to add, change or remove the second one (pass "none" to remove). Give at least one. ' +
+            'Examples: move to Niladri -> operator "Niladri". Put Arhaan and Niladri on it together -> operator "Arhaan", second_operator "Niladri". Remove the second operator -> second_operator "none". ' +
+            'Call list_operators for the exact names. Returns who runs the project before and after.',
         inputSchema: {
             type: 'object',
             properties: {
                 project: { type: 'string', description: 'Client name, business name, or project id. Partial names work.' },
-                operator: { type: 'string', description: 'Name (or id) of the operator who should run it from now on. See list_operators.' },
+                operator: { type: 'string', description: 'Name (or id) of the main operator. Leave out to keep the current one. See list_operators.' },
+                second_operator: { type: 'string', description: 'Name (or id) of the second operator, or "none" to remove the second operator. Leave out to keep it as it is.' },
             },
-            required: ['project', 'operator'],
+            required: ['project'],
         },
     },
     {
@@ -119,7 +123,8 @@ const TOOLS = [
                 business_name: { type: 'string', description: 'Client\'s business name.' },
                 username: { type: 'string', description: 'Portal login username. Must not already be used by another client or team member.' },
                 password: { type: 'string', description: 'Portal login password, at least 8 characters.' },
-                operator: { type: 'string', description: 'Operator name (or id) who runs this project. See list_operators.' },
+                operator: { type: 'string', description: 'Main operator name (or id) who runs this project. See list_operators.' },
+                second_operator: { type: 'string', description: 'Optional second operator who works on the project with the main one. Must be a different person. See list_operators.' },
                 funnel_type: { type: 'string', enum: ['CAM', 'VSL', 'Webinar'], description: 'Funnel type. Default CAM (Community Ascension Model).' },
                 drive_folder_url: { type: 'string', description: 'Client\'s Google Drive folder link (https://drive.google.com/...).' },
                 assets_folder_url: { type: 'string', description: 'Link to the client\'s assets folder ("02 Clients Assets": logos, photos, testimonials). The logo, photo and testimonial upload steps open this. If omitted they open the main Drive folder.' },
@@ -178,12 +183,16 @@ async function loadProjects(includeArchived = false) {
     if (error) throw error;
 
     const { data: users } = await supabase.from('users').select('id, username');
-    const operatorName = (id: string | null) => (users || []).find((u: any) => u.id === id)?.username ?? null;
+    // Names of the operator(s) running a project, the main one first
+    const operatorNamesOf = (client: { operator_id?: string | null; second_operator_id?: string | null }): string[] =>
+        operatorIdsOf(client)
+            .map((id) => (users || []).find((u: any) => u.id === id)?.username)
+            .filter((n): n is string => Boolean(n));
 
-    return { clients: (rows || []).map(toPortalClient), operatorName };
+    return { clients: (rows || []).map(toPortalClient), operatorNamesOf };
 }
 
-function describeProject(client: PortalClient, categories: PortalCategory[], operator: string | null, detailed: boolean) {
+function describeProject(client: PortalClient, categories: PortalCategory[], operators: string[], detailed: boolean) {
     const summary = summarizeProject(categories);
     const nextDue = summary.phases.find((p) => p.status !== 'done' && p.status !== 'awaiting' && p.dueDate);
     const phaseStatus = { done: 'Completed', active: 'In progress', awaiting: 'Pending client approval', upcoming: 'Upcoming' };
@@ -194,7 +203,8 @@ function describeProject(client: PortalClient, categories: PortalCategory[], ope
         business: client.business_name,
         status: client.status,
         funnel: funnelLabel(client.funnel_type),
-        operator,
+        operator: operators[0] ?? null,
+        operators,
         stage: summary.stage.label,
         progress: `${summary.done} of ${summary.total} tasks done (${summary.percent}%)`,
         onboarding: summary.hasOnboarding ? `${summary.onboardingDone} of ${summary.onboardingTasks.length} steps done` : 'No onboarding steps',
@@ -224,20 +234,20 @@ function describeProject(client: PortalClient, categories: PortalCategory[], ope
 
 async function callTool(name: string, args: Record<string, any>) {
     if (name === 'list_projects') {
-        const { clients, operatorName } = await loadProjects(Boolean(args.include_archived));
+        const { clients, operatorNamesOf } = await loadProjects(Boolean(args.include_archived));
         const categories = await fetchCategories(clients.map((c) => c.id));
         return clients.map((client) =>
-            describeProject(client, categories.filter((c) => c.client_id === client.id), operatorName(client.operator_id), false)
+            describeProject(client, categories.filter((c) => c.client_id === client.id), operatorNamesOf(client), false)
         );
     }
 
     if (name === 'get_project' || name === 'update_task') {
-        const { clients, operatorName } = await loadProjects(true);
+        const { clients, operatorNamesOf } = await loadProjects(true);
         const client = pickOne(clients, String(args.project ?? ''), (c) => c.id, (c) => [c.name, c.business_name], 'project');
         let categories = await fetchCategories([client.id]);
 
         if (name === 'get_project') {
-            return describeProject(client, categories, operatorName(client.operator_id), true);
+            return describeProject(client, categories, operatorNamesOf(client), true);
         }
 
         const tasks = categories.flatMap((c) => c.tasks);
@@ -254,7 +264,7 @@ async function callTool(name: string, args: Record<string, any>) {
             categories = await fetchCategories([client.id]);
         }
 
-        const project = describeProject(client, categories, operatorName(client.operator_id), false);
+        const project = describeProject(client, categories, operatorNamesOf(client), false);
         return {
             result:
                 task.completed === completed
@@ -273,27 +283,60 @@ async function callTool(name: string, args: Record<string, any>) {
     if (name === 'create_client') return createClientCard(args);
 
     if (name === 'update_project_operator') {
-        const { clients, operatorName } = await loadProjects(true);
+        const { clients, operatorNamesOf } = await loadProjects(true);
         const client = pickOne(clients, String(args.project ?? ''), (c) => c.id, (c) => [c.name, c.business_name], 'project');
+
+        const mainArg = typeof args.operator === 'string' ? args.operator.trim() : '';
+        const secondArg = args.second_operator === undefined || args.second_operator === null ? undefined : String(args.second_operator).trim();
+        if (!mainArg && secondArg === undefined) {
+            throw new ToolError('Say who should run it: operator (the main operator), second_operator (or "none" to remove it), or both.');
+        }
 
         const operators = await loadOperators();
         if (operators.length === 0) throw new ToolError('There are no operators yet. Create one in Team Settings › Manage Team first.');
-        const operator = pickOne(operators, String(args.operator ?? ''), (u) => u.id, (u) => [u.username], 'operator');
+        const pickOperator = (query: string) => pickOne(operators, query, (u) => u.id, (u) => [u.username], 'operator');
 
-        const previous = operatorName(client.operator_id);
-        if (client.operator_id === operator.id) {
-            return { result: `${client.name} is already run by ${operator.username}. Nothing changed.`, project_id: client.id, operator: operator.username };
+        const before = operatorNamesOf(client);
+        let main: string | null = client.operator_id;
+        let second: string | null = client.second_operator_id ?? null;
+
+        if (mainArg) main = pickOperator(mainArg).id;
+        if (secondArg !== undefined) {
+            second = ['', 'none', 'nobody', 'no', 'remove', 'clear'].includes(secondArg.toLowerCase()) ? null : pickOperator(secondArg).id;
         }
 
-        const { data, error } = await supabase.from('clients').update({ operator_id: operator.id }).eq('id', client.id).select('id');
-        if (error) throw error;
+        if (second && second === main) {
+            if (secondArg !== undefined) throw new ToolError('The main operator and the second operator must be two different people.');
+            // Moved to the person who was the second operator: they now run it alone
+            second = null;
+        }
+        if (second && !main) throw new ToolError('Set a main operator first; the second operator works alongside them.');
+
+        if (main === client.operator_id && second === (client.second_operator_id ?? null)) {
+            return { result: `${client.name} is already run by ${joinNames(before) || 'no operator'}. Nothing changed.`, project_id: client.id, operators: before };
+        }
+
+        // The second-operator column is only written when it changes
+        const changes: Record<string, string | null> = { operator_id: main };
+        if (second !== (client.second_operator_id ?? null)) changes.second_operator_id = second;
+
+        const { data, error } = await supabase.from('clients').update(changes).eq('id', client.id).select('id');
+        if (error) {
+            if (error.code === '42703' || /second_operator_id/.test(error.message || '')) {
+                throw new ToolError('Second operators are not switched on yet: the database step has not been run. Ask the admin to add the second_operator_id column.');
+            }
+            throw error;
+        }
         if (!data || data.length === 0) throw new ToolError(`${client.name} could not be updated. It may have been deleted.`);
 
+        const { clients: after, operatorNamesOf: namesAfter } = await loadProjects(true);
+        const updated = after.find((c) => c.id === client.id);
+        const now = updated ? namesAfter(updated) : [];
         return {
-            result: `${client.name} (${client.business_name}) moved from ${previous ?? 'no operator'} to ${operator.username}.`,
+            result: `${client.name} (${client.business_name}) is now run by ${joinNames(now) || 'no operator'} (was ${joinNames(before) || 'no operator'}).`,
             project_id: client.id,
-            previous_operator: previous,
-            operator: operator.username,
+            previous_operators: before,
+            operators: now,
         };
     }
 
@@ -342,6 +385,13 @@ async function createClientCard(args: Record<string, any>) {
     const operators = await loadOperators();
     if (operators.length === 0) throw new ToolError('There are no operators yet. Create one in Team Settings › Manage Team first.');
     const operator = pickOne(operators, String(args.operator ?? ''), (u) => u.id, (u) => [u.username], 'operator');
+    const secondArg = typeof args.second_operator === 'string' ? args.second_operator.trim() : '';
+    const secondOperator = secondArg && !['none', 'nobody', 'no'].includes(secondArg.toLowerCase())
+        ? pickOne(operators, secondArg, (u) => u.id, (u) => [u.username], 'second operator')
+        : null;
+    if (secondOperator && secondOperator.id === operator.id) {
+        throw new ToolError('The main operator and the second operator must be two different people.');
+    }
 
     // Sign-in looks the username up in team accounts first, then clients, so it must be unique across both.
     if (await isUsernameTaken(username)) {
@@ -360,6 +410,7 @@ async function createClientCard(args: Record<string, any>) {
             password: hashPassword(password),
             funnel_type: funnel,
             operator_id: operator.id,
+            ...(secondOperator ? { second_operator_id: secondOperator.id } : {}),
             ...(drive ? { drive_folder_url: drive } : {}),
             ...(assets ? { assets_folder_url: assets } : {}),
             ...(video ? { onboarding_video_url: video } : {}),
@@ -367,7 +418,12 @@ async function createClientCard(args: Record<string, any>) {
         })
         .select('id')
         .single();
-    if (error) throw error;
+    if (error) {
+        if (secondOperator && (error.code === '42703' || /second_operator_id/.test(error.message || ''))) {
+            throw new ToolError('Second operators are not switched on yet: the database step has not been run. Create the client without a second operator, or ask the admin to add the second_operator_id column.');
+        }
+        throw error;
+    }
 
     try {
         await applyFunnelTemplate(created.id, funnel);
@@ -377,20 +433,20 @@ async function createClientCard(args: Record<string, any>) {
         throw err;
     }
 
-    const { clients, operatorName } = await loadProjects(true);
+    const { clients, operatorNamesOf } = await loadProjects(true);
     const client = clients.find((c) => c.id === created.id);
     if (!client) throw new Error('Created client could not be read back.');
     const categories = await fetchCategories([client.id]);
 
     return {
-        result: `Created ${name} (${businessName}) on a ${funnelLabel(funnel)} project, run by ${operator.username}. They can sign in to the client portal with username "${username}" and the password you set.`,
+        result: `Created ${name} (${businessName}) on a ${funnelLabel(funnel)} project, run by ${secondOperator ? `${operator.username} and ${secondOperator.username}` : operator.username}. They can sign in to the client portal with username "${username}" and the password you set.`,
         links_set: {
             drive_folder: Boolean(drive),
             assets_folder: Boolean(assets),
             onboarding_video: Boolean(video),
             onboarding_worksheet: Boolean(form),
         },
-        project: describeProject(client, categories, operatorName(client.operator_id), false),
+        project: describeProject(client, categories, operatorNamesOf(client), false),
     };
 }
 
@@ -420,7 +476,7 @@ async function handleMessage(message: RpcMessage) {
                 capabilities: { tools: {} },
                 serverInfo: SERVER_INFO,
                 instructions:
-                    'Project status for ASR Media Pro client projects. Find the project with list_projects, read it with get_project, and record progress with update_task. Always confirm the project and task names from the tool results before updating. To onboard a new client, call list_operators, then create_client. To hand a project to another operator, use update_project_operator.',
+                    'Project status for ASR Media Pro client projects. Find the project with list_projects, read it with get_project, and record progress with update_task. Always confirm the project and task names from the tool results before updating. To onboard a new client, call list_operators, then create_client. To hand a project to another operator, or to put a second operator on it, use update_project_operator.',
             });
         }
         case 'ping':
